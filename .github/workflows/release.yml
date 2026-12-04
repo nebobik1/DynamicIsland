@@ -1,0 +1,41 @@
+name: Build & Release DynamicIsland
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish Standalone Single-File (win-x64)
+        run: |
+          dotnet publish DynamicIsland.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/standalone
+          Compress-Archive -Path publish/standalone/DynamicIsland.exe -DestinationPath publish/DynamicIsland-win-x64-standalone.zip -Force
+
+      - name: Publish Framework-Dependent Single-File (win-x64)
+        run: |
+          dotnet publish DynamicIsland.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish/runtime
+          Compress-Archive -Path publish/runtime/DynamicIsland.exe -DestinationPath publish/DynamicIsland-win-x64-dotnet10.zip -Force
+
+      - name: Upload Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            publish/DynamicIsland-win-x64-standalone.zip
+            publish/DynamicIsland-win-x64-dotnet10.zip

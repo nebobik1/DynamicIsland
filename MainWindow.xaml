@@ -1,0 +1,1245 @@
+<Window x:Class="DynamicIsland.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dynamic Island"
+        Width="580"
+        Height="360"
+        FontFamily="pack://application:,,,/Fonts/#Onest, Segoe UI Variable Text, Segoe UI"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="Grayscale"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        AllowDrop="True"
+        DragEnter="Window_DragEnter"
+        DragLeave="Window_DragLeave"
+        Drop="Window_Drop"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing">
+
+    <Grid>
+        <!-- Unified Seamless Notch / Pill Container -->
+        <Grid x:Name="IslandBorder"
+              Width="296"
+              Height="38"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Top"
+              Margin="0,0,0,0"
+              Background="Transparent"
+              MouseEnter="Island_MouseEnter"
+              MouseLeave="Island_MouseLeave"
+              MouseMove="Island_MouseMove"
+              PreviewMouseLeftButtonDown="Island_PreviewMouseLeftButtonDown"
+              PreviewMouseMove="Island_PreviewMouseMove"
+              PreviewMouseLeftButtonUp="Island_PreviewMouseLeftButtonUp"
+              LostMouseCapture="Island_LostMouseCapture"
+              PreviewMouseWheel="Island_PreviewMouseWheel"
+              SizeChanged="IslandBorder_SizeChanged">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="IslandSlideTransform" Y="0"/>
+            </Grid.RenderTransform>
+
+            <Grid.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Настройки острова…" Click="SettingsMenuItem_Click"/>
+                    <MenuItem x:Name="HomeMenuItem" Header="Вернуть на место" Click="HomeButton_Click"/>
+                    <MenuItem x:Name="PinMenuItem" Header="Закрепить раскрытым" IsCheckable="True" Click="PinMenuItem_Click"/>
+                    <Separator/>
+                    <MenuItem x:Name="NotchMenuItem" Header="Стиль: Вырез (Notch)" IsCheckable="True" IsChecked="True" Click="NotchMenuItem_Click"/>
+                    <MenuItem x:Name="LiquidEdgeMenuItem" Header="Жидкий край и волна" IsCheckable="True" IsChecked="True" Click="LiquidEdgeMenuItem_Click"/>
+                    <MenuItem x:Name="ShowCatMenuItem" Header="Пиксельный кот" IsCheckable="True" IsChecked="True" Click="ShowCatMenuItem_Click"/>
+                    <MenuItem Header="Оттенок корпуса">
+                        <MenuItem x:Name="ThemeOledMenu" Header="Глубокий чёрный (OLED)" IsCheckable="True" IsChecked="True" Tag="Oled" Click="SurfaceThemeMenu_Click"/>
+                        <MenuItem x:Name="ThemeGraphiteMenu" Header="Тёмный графит" IsCheckable="True" Tag="Graphite" Click="SurfaceThemeMenu_Click"/>
+                        <MenuItem x:Name="ThemeMidnightMenu" Header="Полночь" IsCheckable="True" Tag="Midnight" Click="SurfaceThemeMenu_Click"/>
+                        <MenuItem x:Name="ThemeWarmMenu" Header="Тёплый обсидиан" IsCheckable="True" Tag="Warm" Click="SurfaceThemeMenu_Click"/>
+                    </MenuItem>
+                    <MenuItem x:Name="CaffeineMenuItem" Header="Кофеин (не гасить экран)" IsCheckable="True" Click="CaffeineToggle_Click"/>
+                    <Separator/>
+                    <MenuItem x:Name="WatchAntigravityMenuItem" Header="Статус Antigravity" IsCheckable="True" IsChecked="True" Click="WatchAntigravityMenuItem_Click"/>
+                    <MenuItem x:Name="HideFullscreenMenuItem" Header="Скрывать в полноэкранном" IsCheckable="True" IsChecked="True" Click="HideFullscreenMenuItem_Click"/>
+                    <MenuItem x:Name="PeekFullscreenMenuItem" Header="Выезжать у верхнего края" IsCheckable="True" IsChecked="True" Click="PeekFullscreenMenuItem_Click"/>
+                    <MenuItem x:Name="AutoStartMenuItem" Header="Запускать с Windows" IsCheckable="True" Click="AutoStartMenuItem_Click"/>
+                    <Separator/>
+                    <MenuItem Header="Выход" Click="ExitMenuItem_Click"/>
+                </ContextMenu>
+            </Grid.ContextMenu>
+
+            <!-- Unified Shape Fill + Shadow inside zero-clip Canvas (prevents WPF LayoutClip rectangle!) -->
+            <Canvas IsHitTestVisible="False">
+                <Path x:Name="IslandFillPath" Fill="#F6060609" IsHitTestVisible="False">
+                    <Path.Effect>
+                        <DropShadowEffect x:Name="IslandShadow" BlurRadius="22" ShadowDepth="6" Direction="270" Color="#000000" Opacity="0.68"/>
+                    </Path.Effect>
+                </Path>
+            </Canvas>
+
+            <!-- Clipped Inner Layers (Glow + Content + Cat) -->
+            <Grid x:Name="IslandClipHost">
+                <!-- Dynamic Ambient Glow Layer -->
+                <Border x:Name="AmbientGlowLayer" Opacity="0.22" IsHitTestVisible="False">
+                    <Border.Background>
+                        <RadialGradientBrush Center="0.25,0.22" GradientOrigin="0.25,0.22" RadiusX="0.85" RadiusY="0.95">
+                            <GradientStop x:Name="GlowColorStop" Color="#0A84FF" Offset="0"/>
+                            <GradientStop Color="Transparent" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <!-- Micro-Subtle Cursor-Following Reveal Glow -->
+                <Border x:Name="RevealGlowLayer" Opacity="0" IsHitTestVisible="False">
+                    <Border.Background>
+                        <RadialGradientBrush x:Name="RevealBrush" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.24" RadiusY="0.32">
+                            <GradientStop Color="#05FFFFFF" Offset="0"/>
+                            <GradientStop Color="Transparent" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <!-- Liquid Glass Top Specular Highlight (Pill Mode Only) -->
+                <Rectangle x:Name="TopSpecularLine" Height="1.2" VerticalAlignment="Top" HorizontalAlignment="Stretch" Margin="24,0,24,0" Visibility="Collapsed" IsHitTestVisible="False">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#00FFFFFF" Offset="0"/>
+                            <GradientStop Color="#44FFFFFF" Offset="0.5"/>
+                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+
+                <!-- Padded Content Container (Inside Notch Ears) -->
+                <Grid x:Name="IslandContentGrid" Margin="16,0,16,0">
+
+                <!-- COMPACT VIEW -->
+                <Grid x:Name="CompactView" Margin="10,0,13,0" Opacity="1" RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <ScaleTransform x:Name="CompactScale" ScaleX="1" ScaleY="1"/>
+                    </Grid.RenderTransform>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Idle Clock Dot or Perfectly Clipped Circle Artwork -->
+                    <Grid Grid.Column="0" Width="24" Height="24" VerticalAlignment="Center">
+                        <Ellipse Width="24" Height="24" Fill="#1C1C22"/>
+                        <Ellipse x:Name="CompactIdleDot" Width="8" Height="8" Fill="#0A84FF"/>
+                        <Ellipse x:Name="CompactArtworkEllipse" Width="24" Height="24" Visibility="Collapsed">
+                            <Ellipse.Fill>
+                                <ImageBrush x:Name="CompactArtworkBrush" Stretch="UniformToFill"/>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                    </Grid>
+
+                    <!-- Center: Equalizer + Auto-Fitting Title / Clock -->
+                    <Grid Grid.Column="1" VerticalAlignment="Center" Margin="8,0,6,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel x:Name="CompactEqualizer" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0" Visibility="Collapsed">
+                            <Border x:Name="CEq1" Width="2.2" Height="8" CornerRadius="1.1" Background="#30D158" Margin="0,0,1.8,0" VerticalAlignment="Bottom"/>
+                            <Border x:Name="CEq2" Width="2.2" Height="13" CornerRadius="1.1" Background="#30D158" Margin="0,0,1.8,0" VerticalAlignment="Bottom"/>
+                            <Border x:Name="CEq3" Width="2.2" Height="10" CornerRadius="1.1" Background="#30D158" Margin="0,0,1.8,0" VerticalAlignment="Bottom"/>
+                            <Border x:Name="CEq4" Width="2.2" Height="6" CornerRadius="1.1" Background="#30D158" VerticalAlignment="Bottom"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="CompactTitleText"
+                                   Grid.Column="1"
+                                   Text="23:50"
+                                   Foreground="#F5F5F7"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Typography.NumeralAlignment="Tabular"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+
+                    <!-- Right: Compact Status Dots + Sleeping Cat Space -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="CompactAiDot"
+                                 Width="6" Height="6"
+                                 Fill="#BF5AF2"
+                                 Margin="0,0,4,0"
+                                 Visibility="Collapsed"
+                                 Cursor="Hand"
+                                 ToolTip="Antigravity (клик — открыть)"
+                                 MouseLeftButtonDown="AiBadge_Click">
+                            <Ellipse.Effect>
+                                <DropShadowEffect x:Name="CompactAiDotGlow" Color="#BF5AF2" BlurRadius="7" ShadowDepth="0" Opacity="0.85"/>
+                            </Ellipse.Effect>
+                        </Ellipse>
+
+                        <Border x:Name="CompactShelfBadge"
+                                Background="#260A84FF"
+                                CornerRadius="6.5"
+                                Padding="5,1"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="CompactShelfCountText" Text="0" Foreground="#64D2FF" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+
+                        <Ellipse x:Name="CaffeineDot"
+                                 Width="6" Height="6"
+                                 Fill="#FF9F0A"
+                                 Margin="0,0,4,0"
+                                 Visibility="Collapsed"
+                                 ToolTip="Кофеин активен: экран не уснёт"/>
+
+                        <Ellipse x:Name="PrivacyDot"
+                                 Width="6" Height="6"
+                                 Fill="#FF9F0A"
+                                 Margin="0,0,4,0"
+                                 Visibility="Collapsed"
+                                 ToolTip="Микрофон активен"/>
+
+                        <Border x:Name="CompactCatSpacer" Width="34" Height="24" Background="Transparent"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- EXPANDED VIEW -->
+                <Grid x:Name="ExpandedView" Margin="18,14,18,12" Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0">
+                    <Grid.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="ExpandedScale" ScaleX="0.94" ScaleY="0.94"/>
+                            <TranslateTransform x:Name="ExpandedTranslate" Y="-8"/>
+                        </TransformGroup>
+                    </Grid.RenderTransform>
+
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Header: Sliding Segmented Tabs + Privacy Pill + Pin/Settings/Close -->
+                    <Grid Grid.Row="0" Margin="0,0,0,12" Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="#0DFFFFFF" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="12" Padding="3" HorizontalAlignment="Left">
+                            <Grid x:Name="TabsContainer">
+                                <Border x:Name="TabIndicatorPill"
+                                        Background="#22FFFFFF"
+                                        BorderBrush="#26FFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="9"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Stretch"
+                                        Width="62">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="TabIndicatorTransform" X="0"/>
+                                    </Border.RenderTransform>
+                                </Border>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="TabMedia" Style="{StaticResource SegmentTabButton}" IsChecked="True" Checked="Tab_Checked">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M9,18V5l12-2v13 M9,18c0,1.66-1.34,3-3,3s-3-1.34-3-3s1.34-3,3-3S9,16.34,9,18z M21,16c0,1.66-1.34,3-3,3s-3-1.34-3-3s1.34-3,3-3S21,14.34,21,16z"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                                  StrokeThickness="1.6" Width="10.5" Height="10.5" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                            <TextBlock Text="Плеер" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabShelf" Style="{StaticResource SegmentTabButton}" Checked="Tab_Checked">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M3,7 C3,5.9 3.9,5 5,5 L9.5,5 L11.5,7 L19,7 C20.1,7 21,7.9 21,9 L21,17 C21,18.1 20.1,19 19,19 L5,19 C3.9,19 3,18.1 3,17 Z"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                                  StrokeThickness="1.6" StrokeLineJoin="Round" Width="10.5" Height="10.5" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                            <TextBlock Text="Полка" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabClipboard" Style="{StaticResource SegmentTabButton}" Checked="Tab_Checked">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M9,4 L15,4 L15,6 L9,6 Z M7,5 L5,5 L5,20 L19,20 L19,5 L17,5"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                                  StrokeThickness="1.6" StrokeLineJoin="Round" Width="10.5" Height="10.5" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                            <TextBlock Text="Буфер" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabNote" Style="{StaticResource SegmentTabButton}" Checked="Tab_Checked">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M4,6 L20,6 M4,12 L20,12 M4,18 L14,18"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                                  StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="10.5" Height="10.5" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                            <TextBlock Text="Заметка" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                    <RadioButton x:Name="TabSystem" Style="{StaticResource SegmentTabButton}" Checked="Tab_Checked">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M3,12 L7,12 L10,5 L14,19 L17,12 L21,12"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                                  StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="10.5" Height="10.5" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                            <TextBlock Text="ПК" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </RadioButton>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Right Header: Compact Status Dots + Pin, Settings & Collapse -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="ExpandedAiButton"
+                                    Style="{StaticResource IslandIconButton}"
+                                    Width="20" Height="20"
+                                    Margin="0,0,5,0"
+                                    Visibility="Collapsed"
+                                    ToolTip="Antigravity"
+                                    Click="AiButton_Click">
+                                <Ellipse x:Name="ExpandedAiDot" Width="7" Height="7" Fill="#BF5AF2"/>
+                            </Button>
+
+                            <Ellipse x:Name="ExpandedPrivacyDot"
+                                     Width="6.5" Height="6.5"
+                                     Fill="#FF9F0A"
+                                     Margin="0,0,6,0"
+                                     Visibility="Collapsed"
+                                     ToolTip="Микрофон активен"/>
+
+                            <Button x:Name="PinButton"
+                                    Style="{StaticResource IslandIconButton}"
+                                    Width="26" Height="26"
+                                    Margin="0,0,5,0"
+                                    ToolTip="Закрепить открытым"
+                                    Click="PinButton_Click">
+                                <Path x:Name="PinIconPath"
+                                      Data="M16,3 L17,4 L15.5,9.5 L19,12 L19,13.5 L13,13.5 L13,20 L12,21.5 L11,20 L11,13.5 L5,13.5 L5,12 L8.5,9.5 L7,4 L8,3 Z"
+                                      Fill="#AEAEB2"
+                                      Width="12" Height="12" Stretch="Uniform"/>
+                            </Button>
+
+                            <Button x:Name="SettingsButton"
+                                    Style="{StaticResource IslandIconButton}"
+                                    Width="26" Height="26"
+                                    Margin="0,0,5,0"
+                                    ToolTip="Настройки острова"
+                                    Click="SettingsButton_Click">
+                                <Path x:Name="SettingsIconPath"
+                                      Data="M12,15.5 A3.5,3.5 0 1 1 12,8.5 A3.5,3.5 0 1 1 12,15.5 Z M19.4,15 A1.65,1.65 0 0 0 19.73,16.82 L19.79,16.88 A2,2 0 1 1 16.96,19.71 L16.9,19.65 A1.65,1.65 0 0 0 15.08,19.32 A1.65,1.65 0 0 0 14,20.85 V21 A2,2 0 1 1 10,21 V20.91 A1.65,1.65 0 0 0 8.92,19.4 A1.65,1.65 0 0 0 7.1,19.73 L7.04,19.79 A2,2 0 1 1 4.21,16.96 L4.27,16.9 A1.65,1.65 0 0 0 4.6,15.08 A1.65,1.65 0 0 0 3.09,14 H3 A2,2 0 1 1 3,10 H3.09 A1.65,1.65 0 0 0 4.6,8.92 A1.65,1.65 0 0 0 4.27,7.1 L4.21,7.04 A2,2 0 1 1 7.04,4.21 L7.1,4.27 A1.65,1.65 0 0 0 8.92,4.6 H9 A1.65,1.65 0 0 0 10,3.09 V3 A2,2 0 1 1 14,3 V3.09 A1.65,1.65 0 0 0 15,4.6 A1.65,1.65 0 0 0 16.82,4.27 L16.88,4.21 A2,2 0 1 1 19.71,7.04 L19.65,7.1 A1.65,1.65 0 0 0 19.32,8.92 V9 A1.65,1.65 0 0 0 20.85,10 H21 A2,2 0 1 1 21,14 H20.91 A1.65,1.65 0 0 0 19.4,15 Z"
+                                      Stroke="#AEAEB2"
+                                      StrokeThickness="1.7"
+                                      StrokeLineJoin="Round"
+                                      Width="12.5" Height="12.5" Stretch="Uniform"/>
+                            </Button>
+
+                            <Button Style="{StaticResource IslandIconButton}"
+                                    Width="26" Height="26"
+                                    ToolTip="Свернуть"
+                                    Click="CollapseButton_Click">
+                                <Path Data="M4,4 L12,12 M12,4 L4,12"
+                                      Stroke="#AEAEB2"
+                                      StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Width="9.5" Height="9.5" Stretch="Uniform"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- CONTENT PANELS -->
+                    <Grid x:Name="ContentHost" Grid.Row="1">
+                        <!-- 1. MEDIA PANEL -->
+                        <Grid x:Name="MediaPanel" Visibility="Visible" Opacity="1">
+                            <Grid.RenderTransform>
+                                <TranslateTransform X="0"/>
+                            </Grid.RenderTransform>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Artwork + Track Info + Controls + Volume -->
+                            <Grid Grid.Row="0" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Album Art with Soft Blurred Reflection -->
+                                <Grid Width="84" Height="84">
+                                    <Rectangle x:Name="AlbumArtBlurGlow"
+                                               Width="80" Height="80"
+                                               RadiusX="18" RadiusY="18"
+                                               Margin="0,8,0,-8"
+                                               Opacity="0.55"
+                                               Visibility="Collapsed"
+                                               IsHitTestVisible="False">
+                                        <Rectangle.Fill>
+                                            <ImageBrush x:Name="ExpandedArtworkBlurBrush" Stretch="UniformToFill"/>
+                                        </Rectangle.Fill>
+                                        <Rectangle.Effect>
+                                            <BlurEffect Radius="22"/>
+                                        </Rectangle.Effect>
+                                    </Rectangle>
+
+                                    <Border x:Name="AlbumArtBorder" Width="84" Height="84" CornerRadius="18" Background="#16161C">
+                                        <Grid>
+                                            <Path Data="M9,18V5l12-2v13 M9,18c0,1.66-1.34,3-3,3s-3-1.34-3-3s1.34-3,3-3S9,16.34,9,18z M21,16c0,1.66-1.34,3-3,3s-3-1.34-3-3s1.34-3,3-3S21,14.34,21,16z"
+                                                  Stroke="#48484A" StrokeThickness="1.8" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Rectangle x:Name="ExpandedArtworkRect" Width="84" Height="84" RadiusX="18" RadiusY="18" Visibility="Collapsed">
+                                                <Rectangle.Fill>
+                                                    <ImageBrush x:Name="ExpandedArtworkBrush" Stretch="UniformToFill"/>
+                                                </Rectangle.Fill>
+                                            </Rectangle>
+                                            <Rectangle Width="84" Height="84" RadiusX="18" RadiusY="18" Stroke="#24FFFFFF" StrokeThickness="1" IsHitTestVisible="False"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Title, Artist, Controls, Volume -->
+                                <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="MediaTitleText"
+                                                   Text="Ничего не играет"
+                                                   Foreground="#FFFFFF"
+                                                   FontSize="15.5"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <StackPanel x:Name="ExpandedEqualizer" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed">
+                                            <Border x:Name="EEq1" Width="2.5" Height="8" CornerRadius="1.2" Background="#0A84FF" Margin="0,0,2.5,0" VerticalAlignment="Bottom"/>
+                                            <Border x:Name="EEq2" Width="2.5" Height="14" CornerRadius="1.2" Background="#0A84FF" Margin="0,0,2.5,0" VerticalAlignment="Bottom"/>
+                                            <Border x:Name="EEq3" Width="2.5" Height="18" CornerRadius="1.2" Background="#0A84FF" Margin="0,0,2.5,0" VerticalAlignment="Bottom"/>
+                                            <Border x:Name="EEq4" Width="2.5" Height="11" CornerRadius="1.2" Background="#0A84FF" Margin="0,0,2.5,0" VerticalAlignment="Bottom"/>
+                                            <Border x:Name="EEq5" Width="2.5" Height="7" CornerRadius="1.2" Background="#0A84FF" VerticalAlignment="Bottom"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock x:Name="MediaArtistText"
+                                               Text="Включите музыку в браузере или плеере"
+                                               Foreground="#8E8E93"
+                                               FontSize="12.5"
+                                               Margin="0,2,0,10"
+                                               TextTrimming="CharacterEllipsis"/>
+
+                                    <!-- Transport Controls + Volume Pill -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource IslandIconButton}" Width="34" Height="34" Click="PrevMedia_Click" ToolTip="Предыдущий">
+                                                <Path Data="M6,5 L6,19 M18,5 L9,12 L18,19 Z" Fill="#F2F2F7" Stroke="#F2F2F7" StrokeThickness="1.5" StrokeLineJoin="Round" Width="12" Height="12" Stretch="Uniform"/>
+                                            </Button>
+                                            <Button Style="{StaticResource PlayCircleButton}" Width="38" Height="38" Margin="10,0" Click="PlayPauseMedia_Click" ToolTip="Пауза / Воспроизведение">
+                                                <Grid>
+                                                    <Path x:Name="PlayIconPath" Data="M7,4 L19,12 L7,20 Z" Fill="#0A0A0D" Width="13" Height="13" Stretch="Uniform" Margin="2,0,0,0"/>
+                                                    <Path x:Name="PauseIconPath" Data="M6,4 L10,4 L10,20 L6,20 Z M14,4 L18,4 L18,20 L14,20 Z" Fill="#0A0A0D" Width="12" Height="12" Stretch="Uniform" Visibility="Collapsed"/>
+                                                </Grid>
+                                            </Button>
+                                            <Button Style="{StaticResource IslandIconButton}" Width="34" Height="34" Click="NextMedia_Click" ToolTip="Следующий">
+                                                <Path Data="M18,5 L18,19 M6,5 L15,12 L6,19 Z" Fill="#F2F2F7" Stroke="#F2F2F7" StrokeThickness="1.5" StrokeLineJoin="Round" Width="12" Height="12" Stretch="Uniform"/>
+                                            </Button>
+                                        </StackPanel>
+
+                                        <!-- Compact System Volume Control -->
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" PreviewMouseWheel="Volume_MouseWheel">
+                                            <Button Style="{StaticResource IslandIconButton}" Width="26" Height="26" Click="MuteToggle_Click" ToolTip="Звук (колёсико — громкость)">
+                                                <Path x:Name="VolumeIconPath"
+                                                      Data="M11,5 L6,9 L2,9 L2,15 L6,15 L11,19 Z M15.5,8.5 C16.8,9.8 16.8,14.2 15.5,15.5"
+                                                      Stroke="#AEAEB2" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                      Width="13" Height="13" Stretch="Uniform"/>
+                                            </Button>
+                                            <Grid x:Name="VolumeBarHost"
+                                                  Width="58" Height="18"
+                                                  Margin="5,0,0,0"
+                                                  Cursor="Hand"
+                                                  Background="Transparent"
+                                                  MouseEnter="VolumeBar_MouseEnter"
+                                                  MouseLeave="VolumeBar_MouseLeave"
+                                                  MouseLeftButtonDown="VolumeBar_MouseDown"
+                                                  MouseMove="VolumeBar_MouseMove"
+                                                  MouseLeftButtonUp="VolumeBar_MouseUp">
+                                                <Border x:Name="VolumeTrackBg" Height="4" Background="#24FFFFFF" CornerRadius="2" VerticalAlignment="Center"/>
+                                                <Border x:Name="VolumeFillBar" Height="4" Width="28" Background="#F2F2F7" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                                <Ellipse x:Name="VolumeThumb" Width="9" Height="9" Fill="#FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False">
+                                                    <Ellipse.RenderTransform>
+                                                        <TranslateTransform x:Name="VolumeThumbTransform" X="24"/>
+                                                    </Ellipse.RenderTransform>
+                                                </Ellipse>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Seekable Track Timeline -->
+                            <Grid Grid.Row="1" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="MediaPosText" Text="0:00" Foreground="#8E8E93" FontSize="10.5" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Grid x:Name="SeekBarHost"
+                                      Grid.Column="1"
+                                      Height="14"
+                                      Background="Transparent"
+                                      Cursor="Hand"
+                                      MouseEnter="SeekBar_MouseEnter"
+                                      MouseLeave="SeekBar_MouseLeave"
+                                      MouseLeftButtonDown="SeekBar_MouseDown"
+                                      MouseMove="SeekBar_MouseMove"
+                                      MouseLeftButtonUp="SeekBar_MouseUp">
+                                    <Border x:Name="SeekTrackBg" Height="4" Background="#22FFFFFF" CornerRadius="2" VerticalAlignment="Center"/>
+                                    <Border x:Name="SeekFillBar" Height="4" Width="0" Background="#0A84FF" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <Ellipse x:Name="SeekThumb" Width="10" Height="10" Fill="#FFFFFF" HorizontalAlignment="Left" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False">
+                                        <Ellipse.RenderTransform>
+                                            <TranslateTransform x:Name="SeekThumbTransform" X="0"/>
+                                        </Ellipse.RenderTransform>
+                                    </Ellipse>
+                                </Grid>
+                                <TextBlock x:Name="MediaDurText" Grid.Column="2" Text="0:00" Foreground="#8E8E93" FontSize="10.5" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </Grid>
+
+                            <!-- Bottom Status Bar (Cat Walks Here) -->
+                            <Border Grid.Row="2" Height="26" Background="#0EFFFFFF" CornerRadius="10" Padding="11,0" Margin="0,24,0,0">
+                                <Grid VerticalAlignment="Center">
+                                    <TextBlock x:Name="MediaFooterCpu" Text="CPU 0%" Foreground="#AEAEB2" FontSize="11" FontWeight="Medium" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Left"/>
+                                    <TextBlock x:Name="MediaFooterRam" Text="RAM 0%" Foreground="#AEAEB2" FontSize="11" FontWeight="Medium" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- 2. FILE SHELF PANEL -->
+                        <Grid x:Name="ShelfPanel" Visibility="Collapsed" Opacity="0">
+                            <Grid.RenderTransform>
+                                <TranslateTransform X="0"/>
+                            </Grid.RenderTransform>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Clean Empty Drop Zone -->
+                            <Border x:Name="ShelfDropHint" Grid.Row="0" Background="#09FFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="14">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Border Width="40" Height="40" CornerRadius="20" Background="#12FFFFFF" BorderBrush="#1EFFFFFF" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,8">
+                                        <Path Data="M12,16 L12,5 M12,5 L7.5,9.5 M12,5 L16.5,9.5 M4,16 L4,18.5 C4,19.9 5.1,21 6.5,21 L17.5,21 C18.9,21 20,19.9 20,18.5 L20,16"
+                                              Stroke="#D1D1D6" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Width="18" Height="18" Stretch="Uniform"/>
+                                    </Border>
+                                    <TextBlock Text="Перетащите файлы или папки сюда" Foreground="#F5F5F7" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Их можно вытягивать обратно в Telegram, браузер или папку" Foreground="#8E8E93" FontSize="11" Margin="0,2,0,10" HorizontalAlignment="Center"/>
+                                    <Button Style="{StaticResource PrimaryActionButton}" HorizontalAlignment="Center" Click="BrowseShelfFiles_Click">
+                                        <TextBlock Text="Выбрать файлы…"/>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+
+                            <ScrollViewer x:Name="ShelfScroll" Grid.Row="0" Style="{StaticResource CleanScrollBar}" Visibility="Collapsed">
+                                <ItemsControl x:Name="ShelfItemsControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{Binding CardBackground}"
+                                                    BorderBrush="{Binding CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="12"
+                                                    Padding="8,7"
+                                                    Margin="0,0,0,6"
+                                                    Cursor="Hand"
+                                                    PreviewMouseLeftButtonDown="ShelfItem_MouseDown"
+                                                    PreviewMouseMove="ShelfItem_MouseMove">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Selection Checkbox Pill -->
+                                                    <Border Grid.Column="0"
+                                                            Width="18" Height="18"
+                                                            CornerRadius="9"
+                                                            Margin="0,0,7,0"
+                                                            Background="{Binding CheckFill}"
+                                                            BorderBrush="#48FFFFFF"
+                                                            BorderThickness="1.2"
+                                                            Cursor="Hand"
+                                                            ToolTip="Выбрать для пакетного перетаскивания"
+                                                            MouseLeftButtonDown="ShelfSelect_MouseDown">
+                                                        <Ellipse Width="6" Height="6" Fill="#FFFFFF" Visibility="{Binding CheckDotVisibility}"/>
+                                                    </Border>
+
+                                                    <Border Grid.Column="1" Width="32" Height="32" CornerRadius="9" Background="#1AFFFFFF">
+                                                        <Image Source="{Binding Icon}" Width="22" Height="22" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="2" Margin="10,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding FileName}" Foreground="#F5F5F7" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                            <Border Background="#1AFFFFFF" CornerRadius="4" Padding="5,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding TypeBadge}" Foreground="#AEAEB2" FontSize="9.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding MetaText}" Foreground="#8E8E93" FontSize="10.5" VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Style="{StaticResource IslandIconButton}"
+                                                                Width="26" Height="26"
+                                                                Margin="0,0,4,0"
+                                                                ToolTip="Открыть"
+                                                                Tag="{Binding}"
+                                                                Click="OpenShelfItem_Click">
+                                                            <Path Data="M7,17 L17,7 M9,7 L17,7 L17,15" Stroke="#AEAEB2" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="10" Height="10" Stretch="Uniform"/>
+                                                        </Button>
+                                                        <Button Style="{StaticResource IslandIconButton}"
+                                                                Width="26" Height="26"
+                                                                ToolTip="Убрать с полки"
+                                                                Tag="{Binding}"
+                                                                Click="RemoveShelfItem_Click">
+                                                            <Path Data="M4,4 L12,12 M12,4 L4,12" Stroke="#8E8E93" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="9" Height="9" Stretch="Uniform"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <Border Grid.Row="1" Height="26" Background="#0EFFFFFF" CornerRadius="10" Padding="11,0" Margin="0,24,0,0">
+                                <Grid VerticalAlignment="Center">
+                                    <TextBlock x:Name="ShelfFooterText" Text="Тяните файл в любое окно" Foreground="#6E6E73" FontSize="11" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Border x:Name="ShelfDragAllBadge"
+                                                Background="#EBFFFFFF"
+                                                BorderBrush="Transparent"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10,3"
+                                                Margin="0,0,6,0"
+                                                VerticalAlignment="Center"
+                                                Cursor="Hand"
+                                                Visibility="Collapsed"
+                                                ToolTip="Зажмите и перетащите все файлы сразу в чат или папку"
+                                                PreviewMouseLeftButtonDown="ShelfDragAll_MouseDown"
+                                                PreviewMouseMove="ShelfDragAll_MouseMove">
+                                            <TextBlock x:Name="ShelfDragAllText" Text="Перетянуть все (0)" Foreground="#0B0B0E" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Button x:Name="ZipShelfButton" Style="{StaticResource SubtlePillButton}" Margin="0,0,6,0" Visibility="Collapsed" Click="ZipShelf_Click" ToolTip="Сжать все файлы полки в ZIP на Рабочий стол">
+                                            <TextBlock Text="В ZIP"/>
+                                        </Button>
+                                        <Button Style="{StaticResource SubtlePillButton}" Click="ClearShelf_Click">
+                                            <TextBlock Text="Очистить"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- 3. CLIPBOARD PANEL (Text + Screenshots) -->
+                        <Grid x:Name="ClipboardPanel" Visibility="Collapsed" Opacity="0">
+                            <Grid.RenderTransform>
+                                <TranslateTransform X="0"/>
+                            </Grid.RenderTransform>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Clean Empty State -->
+                            <Border x:Name="ClipboardEmptyCard" Grid.Row="0" Background="#09FFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="14">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <Border Width="40" Height="40" CornerRadius="20" Background="#12FFFFFF" BorderBrush="#1EFFFFFF" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,8">
+                                        <Path Data="M9,2 L15,2 C15.6,2 16,2.4 16,3 L16,5 L8,5 L8,3 C8,2.4 8.4,2 9,2 Z M6,4 L8,4 L8,6 L16,6 L16,4 L18,4 C19.1,4 20,4.9 20,6 L20,20 C20,21.1 19.1,22 18,22 L6,22 C4.9,22 4,21.1 4,20 L4,6 C4,4.9 4.9,4 6,4 Z"
+                                              Fill="#D1D1D6" Width="17" Height="17" Stretch="Uniform"/>
+                                    </Border>
+                                    <TextBlock Text="Буфер обмена пока пуст" Foreground="#F5F5F7" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Копируйте текст или делайте скриншоты (Win + Shift + S)" Foreground="#8E8E93" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+
+                            <ScrollViewer x:Name="ClipboardScroll" Grid.Row="0" Style="{StaticResource CleanScrollBar}" Visibility="Collapsed">
+                                <ItemsControl x:Name="ClipboardItemsControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{Binding CardBackground}"
+                                                    BorderBrush="{Binding CardBorderBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="12"
+                                                    Padding="8,7"
+                                                    Margin="0,0,0,6"
+                                                    Cursor="Hand"
+                                                    PreviewMouseLeftButtonDown="ClipboardCard_MouseDown"
+                                                    PreviewMouseMove="ClipboardCard_MouseMove"
+                                                    MouseLeftButtonUp="ClipboardItem_Click">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Selection Pill for Images/Files -->
+                                                    <Border Grid.Column="0"
+                                                            Visibility="{Binding SelectBoxVisibility}"
+                                                            Width="18" Height="18"
+                                                            CornerRadius="9"
+                                                            Margin="0,0,7,0"
+                                                            Background="{Binding CheckFill}"
+                                                            BorderBrush="#48FFFFFF"
+                                                            BorderThickness="1.2"
+                                                            Cursor="Hand"
+                                                            ToolTip="Выбрать для пакетного перетаскивания"
+                                                            MouseLeftButtonDown="ClipSelect_MouseDown">
+                                                        <Ellipse Width="6" Height="6" Fill="#FFFFFF" Visibility="{Binding CheckDotVisibility}"/>
+                                                    </Border>
+
+                                                    <!-- Text Badge -->
+                                                    <Border Grid.Column="1" Visibility="{Binding TextVisibility}" Width="34" Height="34" CornerRadius="9" Background="#1AFFFFFF" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="TXT" Foreground="#AEAEB2" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+
+                                                    <!-- Files Badge -->
+                                                    <Border Grid.Column="1" Visibility="{Binding FileVisibility}" Width="34" Height="34" CornerRadius="9" Background="#1AFFFFFF" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="FILE" Foreground="#AEAEB2" FontSize="9.5" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+
+                                                    <!-- Screenshot Thumbnail -->
+                                                    <Border Grid.Column="1" Visibility="{Binding ImageVisibility}" Width="50" Height="34" CornerRadius="8" Background="#1C1C22" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <Rectangle Width="50" Height="34" RadiusX="8" RadiusY="8">
+                                                            <Rectangle.Fill>
+                                                                <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/>
+                                                            </Rectangle.Fill>
+                                                        </Rectangle>
+                                                    </Border>
+
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Preview}"
+                                                                   Foreground="#F5F5F7"
+                                                                   FontSize="12"
+                                                                   FontWeight="Medium"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   TextWrapping="Wrap"
+                                                                   MaxHeight="34"/>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                            <TextBlock Text="{Binding MetaText}" Foreground="#8E8E93" FontSize="10"/>
+                                                            <TextBlock Text=" · " Foreground="#6E6E73" FontSize="10"/>
+                                                            <TextBlock Text="{Binding TimeText}" Foreground="#6E6E73" FontSize="10"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                                        <Button Visibility="{Binding TextVisibility}"
+                                                                Style="{StaticResource IslandIconButton}"
+                                                                Width="26" Height="26"
+                                                                Margin="0,0,4,0"
+                                                                ToolTip="Добавить в заметку"
+                                                                Tag="{Binding}"
+                                                                Click="SendClipToNote_Click">
+                                                            <Path Data="M12,5 L12,19 M5,12 L19,12" Stroke="#64D2FF" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="10" Height="10" Stretch="Uniform"/>
+                                                        </Button>
+                                                        <Button Style="{StaticResource IslandIconButton}"
+                                                                Width="26" Height="26"
+                                                                ToolTip="Удалить из истории"
+                                                                Tag="{Binding}"
+                                                                Click="RemoveClipboardItem_Click">
+                                                            <Path Data="M4,4 L12,12 M12,4 L4,12" Stroke="#8E8E93" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="9" Height="9" Stretch="Uniform"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <Border Grid.Row="1" Height="26" Background="#0EFFFFFF" CornerRadius="10" Padding="11,0" Margin="0,24,0,0">
+                                <Grid VerticalAlignment="Center">
+                                    <TextBlock x:Name="ClipboardStatusText" Text="Клик — копировать, тянуть — отправить" Foreground="#6E6E73" FontSize="11" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Border x:Name="ClipDragAllBadge"
+                                                Background="#EBFFFFFF"
+                                                BorderBrush="Transparent"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10,3"
+                                                Margin="0,0,6,0"
+                                                VerticalAlignment="Center"
+                                                Cursor="Hand"
+                                                Visibility="Collapsed"
+                                                ToolTip="Зажмите и перетащите пачку скринов/файлов сразу в чат"
+                                                PreviewMouseLeftButtonDown="ClipDragAll_MouseDown"
+                                                PreviewMouseMove="ClipDragAll_MouseMove">
+                                            <TextBlock x:Name="ClipDragAllText" Text="Пачка (0)" Foreground="#0B0B0E" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <Button Style="{StaticResource SubtlePillButton}" Click="ClearClipboard_Click">
+                                            <TextBlock Text="Очистить"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- 4. QUICK NOTE (SCRATCHPAD) PANEL -->
+                        <Grid x:Name="NotePanel" Visibility="Collapsed" Opacity="0">
+                            <Grid.RenderTransform>
+                                <TranslateTransform X="0"/>
+                            </Grid.RenderTransform>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Background="#12FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" CornerRadius="14" Padding="12,10">
+                                <Grid>
+                                    <TextBlock x:Name="NotePlaceholder"
+                                               Text="Быстрая заметка: запишите мысль, ссылку или фрагмент кода…&#x0a;Сохраняется автоматически."
+                                               Foreground="#6E6E73"
+                                               FontSize="12.5"
+                                               TextWrapping="Wrap"
+                                               IsHitTestVisible="False"/>
+                                    <TextBox x:Name="NoteTextBox"
+                                             Background="Transparent"
+                                             Foreground="#F5F5F7"
+                                             CaretBrush="#0A84FF"
+                                             SelectionBrush="#440A84FF"
+                                             BorderThickness="0"
+                                             FontSize="12.5"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             VerticalScrollBarVisibility="Auto"
+                                             PreviewKeyDown="NoteTextBox_PreviewKeyDown"
+                                             TextChanged="NoteTextBox_TextChanged"/>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Row="1" Height="26" Background="#0EFFFFFF" CornerRadius="10" Padding="11,0" Margin="0,24,0,0">
+                                <Grid VerticalAlignment="Center">
+                                    <TextBlock x:Name="NoteStatusText" Text="Автосохранение · 0 симв." Foreground="#6E6E73" FontSize="11" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Style="{StaticResource SubtlePillButton}" Margin="0,0,5,0" Click="PasteToNote_Click" ToolTip="Вставить из буфера">
+                                            <TextBlock Text="Вставить"/>
+                                        </Button>
+                                        <Button Style="{StaticResource SubtlePillButton}" Margin="0,0,5,0" Click="CopyNote_Click" ToolTip="Скопировать заметку">
+                                            <TextBlock Text="Копировать"/>
+                                        </Button>
+                                        <Button Style="{StaticResource SubtlePillButton}" Click="ClearNote_Click">
+                                            <TextBlock Text="Очистить"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- 5. SYSTEM MONITOR PANEL (Refined Clean Layout) -->
+                        <Grid x:Name="SystemPanel" Visibility="Collapsed" Opacity="0">
+                            <Grid.RenderTransform>
+                                <TranslateTransform X="0"/>
+                            </Grid.RenderTransform>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Top Row: CPU (with smooth Area Chart) & RAM -->
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- CPU Card -->
+                                <Border Grid.Column="0" Background="#10FFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="14" Padding="12,10">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+
+                                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                                            <TextBlock Text="Процессор" Foreground="#E5E5EA" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Left"/>
+                                            <TextBlock x:Name="SysCpuSubText" Text="В норме" Foreground="#30D158" FontSize="11" FontWeight="Medium" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <Grid Grid.Row="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Grid Width="54" Height="54" VerticalAlignment="Center">
+                                                <Ellipse Stroke="#1EFFFFFF" StrokeThickness="4.5"/>
+                                                <Path x:Name="CpuRingPath" Stroke="#30D158" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                <TextBlock x:Name="SysCpuValueText" Text="0%" Foreground="#FFFFFF" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Grid>
+
+                                            <!-- Smooth Vector Area Graph -->
+                                            <Grid Grid.Column="1" Margin="12,4,0,2" Height="42" VerticalAlignment="Center" ClipToBounds="True">
+                                                <Path x:Name="CpuAreaPath" IsHitTestVisible="False">
+                                                    <Path.Fill>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                            <GradientStop x:Name="CpuAreaTopColor" Color="#4830D158" Offset="0"/>
+                                                            <GradientStop Color="#0030D158" Offset="1"/>
+                                                        </LinearGradientBrush>
+                                                    </Path.Fill>
+                                                </Path>
+                                                <Path x:Name="CpuLinePath" Stroke="#30D158" StrokeThickness="1.8" StrokeLineJoin="Round" IsHitTestVisible="False"/>
+                                            </Grid>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+
+                                <!-- RAM Card -->
+                                <Border Grid.Column="2" Background="#10FFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="14" Padding="12,10">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+
+                                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                                            <TextBlock Text="Память" Foreground="#E5E5EA" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Left"/>
+                                            <TextBlock x:Name="SysRamValueText" Text="0 / 0 ГБ" Foreground="#64D2FF" FontSize="11" FontWeight="Medium" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <Grid Grid.Row="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Grid Width="54" Height="54" VerticalAlignment="Center">
+                                                <Ellipse Stroke="#1EFFFFFF" StrokeThickness="4.5"/>
+                                                <Path x:Name="RamRingPath" Stroke="#0A84FF" StrokeThickness="4.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                                <TextBlock x:Name="SysRamPercentText" Text="0%" Foreground="#FFFFFF" FontSize="13" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Grid>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                <Grid Margin="0,0,0,5">
+                                                    <TextBlock Text="Занято" Foreground="#8E8E93" FontSize="10.5"/>
+                                                    <TextBlock x:Name="SysRamUsedOnlyText" Text="0 ГБ" Foreground="#F5F5F7" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right"/>
+                                                </Grid>
+                                                <Grid Height="4" Margin="0,0,0,6">
+                                                    <Border Background="#1EFFFFFF" CornerRadius="2"/>
+                                                    <Border x:Name="SysRamMiniBar" Background="#0A84FF" CornerRadius="2" HorizontalAlignment="Left" Width="40"/>
+                                                </Grid>
+                                                <Grid>
+                                                    <TextBlock Text="Свободно" Foreground="#8E8E93" FontSize="10.5"/>
+                                                    <TextBlock x:Name="SysRamFreeText" Text="0 ГБ" Foreground="#AEAEB2" FontSize="10.5" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <!-- Middle Row: Two Balanced Mini Cards (Disk + Power) -->
+                            <Grid Grid.Row="1" Margin="0,9,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Background="#10FFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="12" Padding="12,8">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,5">
+                                            <TextBlock Text="Диск C:" Foreground="#E5E5EA" FontSize="11.5" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="SysDiskFreeText" Text="0 ГБ свободно" Foreground="#8E8E93" FontSize="10.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <Grid Height="3.5">
+                                            <Border Background="#1EFFFFFF" CornerRadius="1.75"/>
+                                            <Border x:Name="SysDiskBar" CornerRadius="1.75" HorizontalAlignment="Left" Width="0">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                                        <GradientStop Color="#0A84FF" Offset="0"/>
+                                                        <GradientStop Color="#BF5AF2" Offset="1"/>
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Grid.Column="2" Background="#10FFFFFF" BorderBrush="#18FFFFFF" BorderThickness="1" CornerRadius="12" Padding="12,8">
+                                    <Grid VerticalAlignment="Center">
+                                        <TextBlock Text="Питание" Foreground="#E5E5EA" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="SysPowerText" Text="ПК · от сети" Foreground="#30D158" FontSize="11" FontWeight="Medium" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <!-- Bottom Bar (Cat Walks Here) -->
+                            <Border Grid.Row="2" Height="26" Background="#0EFFFFFF" CornerRadius="10" Padding="11,0" Margin="0,24,0,0">
+                                <Grid VerticalAlignment="Center">
+                                    <TextBlock Text="Система" Foreground="#6E6E73" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SysUptimeText" Text="Uptime: 0ч 0м" Foreground="#AEAEB2" FontSize="11" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- 6. SETTINGS OVERLAY PANEL -->
+                        <Grid x:Name="SettingsPanel" Visibility="Collapsed" Opacity="0">
+                            <Grid.RenderTransform>
+                                <TranslateTransform X="0"/>
+                            </Grid.RenderTransform>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Quick Actions Row -->
+                            <Grid Grid.Row="0" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Button x:Name="CaffeineQuickButton"
+                                        Grid.Column="0"
+                                        Style="{StaticResource IslandIconButton}"
+                                        Height="30"
+                                        Padding="10,0"
+                                        Background="#12FFFFFF"
+                                        Click="CaffeineToggle_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path x:Name="CaffeineIconPath"
+                                              Data="M4,8 L16,8 L16,14 C16,17.3 13.3,20 10,20 C6.7,20 4,17.3 4,14 Z M16,9.5 L18,9.5 C19.4,9.5 20.5,10.6 20.5,12 C20.5,13.4 19.4,14.5 18,14.5 L16,14.5 M7,3 C7,4.2 8,4.8 8,6 M11,2.5 C11,3.7 12,4.3 12,5.5"
+                                              Stroke="#AEAEB2" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="CaffeineStatusLabel" Text="Кофеин: Выкл" Foreground="#EBEBF0" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <Button x:Name="HomeButton"
+                                        Grid.Column="2"
+                                        Style="{StaticResource IslandIconButton}"
+                                        Height="30"
+                                        Padding="10,0"
+                                        Background="#12FFFFFF"
+                                        Click="HomeButton_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path x:Name="HomeIconPath"
+                                              Data="M3,11 L12,3 L21,11 M5,10 L5,20 L10,20 L10,14 L14,14 L14,20 L19,20 L19,10"
+                                              Stroke="#8E8E93" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Width="11.5" Height="11.5" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="HomeStatusLabel" Text="На месте" Foreground="#8E8E93" FontSize="11.5" FontWeight="Medium" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <Button Grid.Column="4"
+                                        Style="{StaticResource IslandIconButton}"
+                                        Height="30"
+                                        Padding="11,0"
+                                        Background="#1AFF453A"
+                                        ToolTip="Закрыть DynamicIsland"
+                                        Click="ExitMenuItem_Click">
+                                    <TextBlock Text="Выход" Foreground="#FF6961" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Button>
+                            </Grid>
+
+                            <!-- Scrollable Settings Groups -->
+                            <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" Style="{StaticResource CleanScrollBar}">
+                                <StackPanel>
+                                    <!-- Group 1: Appearance -->
+                                    <Border Background="#0DFFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="13" Padding="12,8" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="Стиль острова" Foreground="#EBEBF0" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
+                                                <Border Background="#12FFFFFF" CornerRadius="9" Padding="2" HorizontalAlignment="Right">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <RadioButton x:Name="SegNotchRadio" Style="{StaticResource SegChoiceButton}" Content="Вырез" IsChecked="True" Checked="StyleSeg_Checked"/>
+                                                        <RadioButton x:Name="SegPillRadio" Style="{StaticResource SegChoiceButton}" Content="Капсула" Checked="StyleSeg_Checked"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="Оттенок корпуса" Foreground="#EBEBF0" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <Button Tag="Oled" Click="SurfaceThemeMenu_Click" Cursor="Hand" Margin="0,0,6,0" ToolTip="Глубокий чёрный (OLED)">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <ContentPresenter/>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                        <Border x:Name="SwatchOled" Width="20" Height="20" CornerRadius="10" Background="#07070A" BorderBrush="#FFFFFFFF" BorderThickness="2"/>
+                                                    </Button>
+                                                    <Button Tag="Graphite" Click="SurfaceThemeMenu_Click" Cursor="Hand" Margin="0,0,6,0" ToolTip="Тёмный графит">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <ContentPresenter/>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                        <Border x:Name="SwatchGraphite" Width="20" Height="20" CornerRadius="10" Background="#1D1E26" BorderBrush="#38FFFFFF" BorderThickness="1.2"/>
+                                                    </Button>
+                                                    <Button Tag="Midnight" Click="SurfaceThemeMenu_Click" Cursor="Hand" Margin="0,0,6,0" ToolTip="Полночь">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <ContentPresenter/>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                        <Border x:Name="SwatchMidnight" Width="20" Height="20" CornerRadius="10" Background="#10182B" BorderBrush="#38FFFFFF" BorderThickness="1.2"/>
+                                                    </Button>
+                                                    <Button Tag="Warm" Click="SurfaceThemeMenu_Click" Cursor="Hand" ToolTip="Тёплый обсидиан">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <ContentPresenter/>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                        <Border x:Name="SwatchWarm" Width="20" Height="20" CornerRadius="10" Background="#211A17" BorderBrush="#38FFFFFF" BorderThickness="1.2"/>
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <Grid Margin="0,2,0,8">
+                                                <TextBlock Text="Жидкий край и волна под бит" Foreground="#EBEBF0" FontSize="12" VerticalAlignment="Center"/>
+                                                <CheckBox x:Name="LiquidEdgeSwitch" Style="{StaticResource SettingsToggleSwitch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="LiquidEdgeSwitch_Click"/>
+                                            </Grid>
+
+                                            <Grid>
+                                                <TextBlock Text="Пиксельный котик" Foreground="#EBEBF0" FontSize="12" VerticalAlignment="Center"/>
+                                                <CheckBox x:Name="ShowCatSwitch" Style="{StaticResource SettingsToggleSwitch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="ShowCatSwitch_Click"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Group 2: Behavior & System -->
+                                    <Border Background="#0DFFFFFF" BorderBrush="#16FFFFFF" BorderThickness="1" CornerRadius="13" Padding="12,8">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="Статус Antigravity" Foreground="#EBEBF0" FontSize="12" VerticalAlignment="Center"/>
+                                                <CheckBox x:Name="WatchAntigravitySwitch" Style="{StaticResource SettingsToggleSwitch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="WatchAntigravitySwitch_Click"/>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="Скрывать в полноэкранном режиме" Foreground="#EBEBF0" FontSize="12" VerticalAlignment="Center"/>
+                                                <CheckBox x:Name="HideFullscreenSwitch" Style="{StaticResource SettingsToggleSwitch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="HideFullscreenSwitch_Click"/>
+                                            </Grid>
+
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="Выезжать у верхнего края" Foreground="#EBEBF0" FontSize="12" VerticalAlignment="Center"/>
+                                                <CheckBox x:Name="PeekFullscreenSwitch" Style="{StaticResource SettingsToggleSwitch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="PeekFullscreenSwitch_Click"/>
+                                            </Grid>
+
+                                            <Grid>
+                                                <TextBlock Text="Запускать вместе с Windows" Foreground="#EBEBF0" FontSize="12" VerticalAlignment="Center"/>
+                                                <CheckBox x:Name="AutoStartSwitch" Style="{StaticResource SettingsToggleSwitch}" HorizontalAlignment="Right" VerticalAlignment="Center" Click="AutoStartSwitch_Click"/>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Bottom Bar (Cat Walks Here) -->
+                            <Border Grid.Row="2" Height="26" Background="#0EFFFFFF" CornerRadius="10" Padding="11,0" Margin="0,24,0,0">
+                                <Grid VerticalAlignment="Center">
+                                    <TextBlock Text="Настройки · сохраняются автоматически" Foreground="#6E6E73" FontSize="11" VerticalAlignment="Center"/>
+                                    <Button Style="{StaticResource SubtlePillButton}" HorizontalAlignment="Right" Click="SettingsDone_Click">
+                                        <TextBlock Text="Готово" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Grid>
+                </Grid>
+
+                <!-- ROAMING PIXEL CAT PET -->
+                <Grid x:Name="RoamingCatContainer"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,0,0"
+                      Width="38" Height="28"
+                      Cursor="Hand"
+                      ToolTip="Погладить котика"
+                      MouseLeftButtonDown="CatPet_Click">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="CatWalkTransform" X="212" Y="-2"/>
+                    </Grid.RenderTransform>
+
+                    <Image x:Name="RoamingCatImage"
+                           Width="38" Height="28"
+                           RenderOptions.BitmapScalingMode="NearestNeighbor"
+                           Stretch="Uniform"
+                           RenderTransformOrigin="0.5,0.6">
+                        <Image.RenderTransform>
+                            <TransformGroup>
+                                <ScaleTransform x:Name="CatFlipTransform" ScaleX="1" ScaleY="1"/>
+                                <RotateTransform x:Name="CatRotateTransform" Angle="0"/>
+                                <TranslateTransform x:Name="CatJumpTransform" Y="0"/>
+                            </TransformGroup>
+                        </Image.RenderTransform>
+                    </Image>
+
+                    <TextBlock x:Name="CatZzzText"
+                               Text="z"
+                               Foreground="#A7C7FF"
+                               FontSize="9.5"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Top"
+                               Margin="0,1,4,0"
+                               Opacity="0"
+                               IsHitTestVisible="False">
+                        <TextBlock.RenderTransform>
+                            <TranslateTransform x:Name="CatZzzTransform" Y="0"/>
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
+
+                    <TextBlock x:Name="CatHeartText"
+                               Text="♥"
+                               Foreground="#FF4D8D"
+                               FontSize="12"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Top"
+                               Margin="0,-8,0,0"
+                               Opacity="0"
+                               IsHitTestVisible="False"/>
+                </Grid>
+            </Grid>
+            </Grid>
+
+            <!-- Unified Smooth Outline Stroke inside zero-clip Canvas -->
+            <Canvas IsHitTestVisible="False">
+                <Path x:Name="IslandStrokePath" StrokeThickness="1" IsHitTestVisible="False">
+                    <Path.Stroke>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop x:Name="IslandStrokeTopStop" Color="#1CFFFFFF" Offset="0"/>
+                            <GradientStop x:Name="IslandStrokeBottomStop" Color="#2CFFFFFF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Path.Stroke>
+                </Path>
+            </Canvas>
+        </Grid>
+
+        <!-- Gooey Liquid Droplet for Incoming Toasts -->
+        <Ellipse x:Name="GooeyDroplet"
+                 Width="10" Height="10"
+                 Fill="#F707070A"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Top"
+                 Margin="0,54,0,0"
+                 Visibility="Collapsed"
+                 IsHitTestVisible="False">
+            <Ellipse.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="DropletScale" ScaleX="1" ScaleY="1"/>
+                    <TranslateTransform x:Name="DropletTranslate" Y="0"/>
+                </TransformGroup>
+            </Ellipse.RenderTransform>
+        </Ellipse>
+    </Grid>
+</Window>
